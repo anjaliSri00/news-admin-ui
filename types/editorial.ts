@@ -9,6 +9,7 @@ export type NavTab =
   | 'design-tech' 
   | 'furniture'
   | 'products' 
+  | 'showroom' 
   | 'projects' 
   | 'editorial-desk' 
   | 'special-reports' 
@@ -303,5 +304,50 @@ export interface ProjectPayload {
   layout_type: string; // 'featured' or 'card'
   status: 'draft' | 'published' | 'archived';
   is_active: boolean;
+  published_at?: string | null;
+}
+
+
+export interface ShowroomPayload {
+  id?: string;
+  title: string;
+  slug?: string;
+  excerpt: string;
+  content?: string;
+  category: string[];
+  brand?: string;
+  address?: string;
+  city?: string;
+  country?: string;
+  contact_phone?: string;
+  contact_email?: string;
+  website_url?: string;
+  featured_image_url: string | null;
+  layout_type: string; // 'featured' | 'card'
+  status: 'draft' | 'published' | 'archived';
+  is_active: boolean;
+  is_featured: boolean; // Dashboard me checkbox se toggle hoga
+  published_at?: string | null;
+  read_time?: number;
+}
+
+export interface EditorialPayload {
+  id?: string;
+  title: string;
+  slug?: string;
+  excerpt: string;
+  content?: string;
+  opinion?: string; // Opinion text
+  read_time?: number;
+  category: string[];
+  tags?: string[];
+  editor?: string;       // Author/Editor name
+  column_name?: string;  // e.g. "The Editor's Column"
+  issue_number?: number;
+  featured_image_url: string | null;
+  layout_type: string;   // 'featured' or 'card'
+  is_active: boolean;
+  is_featured: boolean;
+  status: 'draft' | 'published' | 'archived';
   published_at?: string | null;
 }

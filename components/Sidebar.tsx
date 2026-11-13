@@ -38,6 +38,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'designers', label: 'Designers' },
     { id: 'design-tech', label: 'Design Tech' },
     { id: 'furniture', label: 'Furniture' },
+    { id: 'showroom', label: 'Showroom' },
     { id: 'products', label: 'Products' },
     { id: 'projects', label: 'Projects' },
     { id: 'editorial-desk', label: 'Editorial Desk' },

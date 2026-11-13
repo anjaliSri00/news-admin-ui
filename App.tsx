@@ -59,6 +59,8 @@ import {
 import { DesignTechManager } from "./components/screens/DesignTechManager";
 import { ProductsManager } from "./components/screens/ProductsManager";
 import { ProjectsManager } from "./components/screens/ProjectsManager";
+import { ShowroomsManager } from "./components/screens/ShowroomsManager";
+import { EditorialsManager } from "./components/screens/EditorialsManager";
 
 interface DeletingItem {
   type: "monograph" | "category" | "contributor" | "media";
@@ -83,6 +85,11 @@ export default function App() {
   const [isprojectModalOpen, setIsProjectModalOpen] = useState(false);
   const [isFurnitureModalOpen, setIsFurnitureModalOpen] = useState(false);
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
+  const [isShowroomModalOpen, setIsShowroomModalOpen] = useState(false);
+  const [isEditorialModalOpen, setIsEditorialModalOpen] = useState(false);
+  const [isOverviewLayoutModalOpen, setIsOverviewLayoutModalOpen] = useState(false);
+
+
   const [monographs, setMonographs] = useState<Monograph[]>(INITIAL_MONOGRAPHS);
   const [categories, setCategories] =
     useState<CuratedCategory[]>(CURATED_CATEGORIES);
@@ -586,7 +593,16 @@ export default function App() {
       case "products":
         setIsProductModalOpen(true);
         break;
+      case "showroom": // Ya jo tab id ho
+        setIsShowroomModalOpen(true);
+        break;
+      case "editorial-desk":
+        setIsEditorialModalOpen(true);
+        break;
       case "overview":
+      setIsOverviewLayoutModalOpen(true);
+      break;
+
       case "editorial-desk":
         setIsNewMonographOpen(true); // Fallback to Monograph
         break;
@@ -849,28 +865,9 @@ export default function App() {
         <main className="flex-1 pt-4">
           {activeTab === "overview" && (
             <OverviewScreen
-              monographs={monographs}
-              categories={categories}
-              deadlines={deadlines}
-              onSelectMonograph={setSelectedMonograph}
-              onOpenNewMonograph={() => setIsNewMonographOpen(true)}
-              onOpenCompilePdf={() => setIsCompilePdfOpen(true)}
-              onOpenBatchUpload={() => setIsBatchUploadOpen(true)}
-              onOpenInviteContributor={() => setIsInviteContributorOpen(true)}
-              onOpenScheduleTicker={() => setIsScheduleTickerOpen(true)}
-              onOpenExportDispatch={() => setIsExportDispatchOpen(true)}
-              tickerMessage={tickerMessage}
-              onPublishToggle={handlePublishToggle}
-              onStatusChange={handleStatusChange}
-              onEditMonograph={(mono) => setEditingMonograph(mono)}
-              onDeleteMonograph={(mono) =>
-                setDeletingItem({
-                  type: "monograph",
-                  id: mono.id,
-                  title: mono.title,
-                  description: `№ ${mono.number} · ${mono.category} · Author: ${mono.author.name}`,
-                })
-              }
+              isModalOpen={isOverviewLayoutModalOpen}
+              setIsModalOpen={setIsOverviewLayoutModalOpen}
+             
             />
           )}
 
@@ -950,12 +947,18 @@ export default function App() {
             />
           )}
 
-         {activeTab === 'projects' && (
-  <ProjectsManager
-    isModalOpen={isprojectModalOpen}
-    setIsModalOpen={setIsProjectModalOpen}
-  />
-)}
+          {activeTab === "projects" && (
+            <ProjectsManager
+              isModalOpen={isprojectModalOpen}
+              setIsModalOpen={setIsProjectModalOpen}
+            />
+          )}
+          {activeTab === "showroom" && (
+            <ShowroomsManager
+              isModalOpen={isShowroomModalOpen}
+              setIsModalOpen={setIsShowroomModalOpen}
+            />
+          )}
 
           {activeTab === "products" && (
             <ProductsManager
@@ -965,20 +968,9 @@ export default function App() {
           )}
 
           {activeTab === "editorial-desk" && (
-            <PipelineScreen
-              monographs={monographs}
-              onSelectMonograph={setSelectedMonograph}
-              onOpenNewMonograph={() => setIsNewMonographOpen(true)}
-              onStatusChange={handleStatusChange}
-              onEditMonograph={(mono) => setEditingMonograph(mono)}
-              onDeleteMonograph={(mono) =>
-                setDeletingItem({
-                  type: "monograph",
-                  id: mono.id,
-                  title: mono.title,
-                  description: `№ ${mono.number} · ${mono.category}`,
-                })
-              }
+            <EditorialsManager
+              isModalOpen={isEditorialModalOpen}
+              setIsModalOpen={setIsEditorialModalOpen}
             />
           )}
         </main>

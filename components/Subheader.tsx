@@ -67,20 +67,27 @@ const getHeaderDetails = () => {
         subheading1: 'Innovation Hub', 
         subheading2: 'Material & Tech' 
       };
-    case 'furniture-products':
+    case 'furniture':
       return { 
         title: 'Furniture & Products', 
         addLabel: 'New Monograph', 
         subheading1: 'Design Pillars', 
         subheading2: 'Product Launches' 
       };
-    case 'showrooms-projects':
+    case 'showroom':
       return { 
-        title: 'Showrooms & Projects', 
+        title: 'Showrooms', 
         addLabel: 'Add Showroom', 
         subheading1: 'Design Pillars', 
         subheading2: 'Spatial Showcases' 
       };
+    case 'projects':
+      return { 
+        title: 'Projects', 
+        addLabel: 'Add Project', 
+        subheading1: 'Design Pillars', 
+        subheading2: '' 
+      };  
     case 'editorial-desk':
       return { 
         title: 'Editorial Desk', 
