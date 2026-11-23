@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { HomeDecorPayload } from '../../types/home-decor';
 import fetchApiResponse from '../../helper/api_data_store';
-import { Loader2, Plus, Edit, Trash2, Eye, EyeOff, LayoutTemplate } from 'lucide-react';
+import { Loader2, Plus, Edit, Trash2, Eye, EyeOff, LayoutTemplate, AlertTriangle, Upload } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 
 const HOME_DECOR_API = `${process.env.NEXT_PUBLIC_API_URL}/api/v1/internal-dashboard/home-decor`;
@@ -40,6 +40,10 @@ export const HomeDecorManager: React.FC<HomeDecorManagerProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const {data:session} = useSession();
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   
   // Form State
   const [draft, setDraft] = useState<Omit<HomeDecorPayload, 'id'>>(emptyDraft);
@@ -178,27 +182,6 @@ if (editingId && originalDraft) {
       : {}),
   };
 }
-    
-    // const payload: any = {
-    //   title: draft.title,
-    //   content: draft.content,
-    //   excerpt: draft.excerpt,
-    //   featured_image: draft.featured_image,
-    //   category: draft.category,
-    //   room_type: draft.room_type,
-    //   style: draft.style,
-    //   layout_type: draft.layout_type,
-    //   is_active: draft.is_active,
-    //   status: draft.status,
-
-    // };
-
-
-    
-    
-    // const tagsArr = tagsInput.split(',').map(t => t.trim()).filter(Boolean);
-    // if (tagsArr.length > 0) payload.tags = tagsArr;
-    // if (draft.article_url?.trim()) payload.article_url = draft.article_url;
 
     try {
       const url = editingId ? `${HOME_DECOR_API}/${editingId}` : `${HOME_DECOR_API}/add`;
@@ -221,6 +204,73 @@ if (editingId && originalDraft) {
       console.error(err);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    const file = files[0]; // Home Decor me sirf ek image hai
+    
+    // 1. Validation: Size (1MB limit)
+    const MAX_FILE_SIZE = 1 * 1024 * 1024;
+    if (file.size > MAX_FILE_SIZE) {
+      setUploadError("Image exceeds the 1MB size limit. Please compress it.");
+      return;
+    }
+
+    // 2. Validation: HEIC/HEIF check
+    const fileName = file.name.toLowerCase();
+    const fileType = file.type.toLowerCase();
+    if (fileName.endsWith(".heic") || fileName.endsWith(".heif") || fileType.includes("heic")) {
+      setUploadError("HEIC/HEIF format is not supported. Please use JPG or PNG.");
+      return;
+    }
+
+    // 3. Setup FormData
+    setUploadError("");
+    setIsUploadingImage(true);
+    
+    const formData = new FormData();
+    formData.append("image", file);
+    formData.append("type", "home_decor_image"); // Tweak based on your backend expectation
+
+    try {
+      const res = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/v1/common/upload-image`,
+        {
+          method: "POST",
+          headers: {
+            "Access-Token": session?.accessToken || "",
+            "Refresh-Token": session?.refreshToken || "",
+          },
+          body: formData,
+        }
+      );
+
+      const data = await res.json();
+
+      // 4. Handle Response (Check exact structure of your backend)
+      if (data?.meta?.status === 200 && data?.data?.image_url?.url) {
+        const uploadedUrl = data.data.image_url.url;
+        
+        // Update the draft state with the new URL
+        setDraft(prev => ({ ...prev, featured_image: uploadedUrl }));
+        
+        // Agar originalDraft track kar rahe ho, to usko bhi update karo (optional)
+        // setOriginalDraft(prev => prev ? { ...prev, featured_image: uploadedUrl } : null);
+      } else {
+        setUploadError(data?.meta?.message || "Failed to upload image.");
+      }
+    } catch (err: any) {
+      console.error("Upload failed:", err);
+      setUploadError(err.message || "Something went wrong during upload.");
+    } finally {
+      setIsUploadingImage(false);
+      // Reset input value so same file can be re-selected if needed
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
 
@@ -430,17 +480,116 @@ if (editingId && originalDraft) {
             {/* Section 2: Media & Content */}
             <div className="space-y-4">
               <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#3B6BB0] border-b pb-2">Media & Content</h3>
+<div>
+  <label className="block text-[12px] font-semibold text-gray-700 mb-1.5">
+    Featured Image <span className="text-red-500">*</span>
+  </label>
 
-              <div>
-                <label className="block text-[12px] font-semibold text-gray-700 mb-1.5">Featured Image URL <span className="text-red-500">*</span></label>
-                <input 
-                  required 
-                  value={draft.featured_image} 
-                  onChange={e => setDraft({...draft, featured_image: e.target.value})} 
-                  className="w-full border border-gray-300 rounded-md px-4 py-2.5 text-[14px] focus:ring-2 focus:ring-primary-container outline-none" 
-                  placeholder="https://example.com/hero.jpg"
-                />
-              </div>
+  {/* ── URL INPUT + UPLOAD BUTTON ── */}
+  <div className="flex gap-2">
+    <input
+      type="text"
+      value={draft.featured_image || ""}
+      onChange={(e) =>
+        setDraft((prev) => ({ ...prev, featured_image: e.target.value }))
+      }
+      placeholder="Paste image URL or click Upload"
+      className="flex-1 border border-gray-300 p-2 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
+      readOnly={isUploadingImage}
+    />
+
+    {/* Hidden file input */}
+    <input
+      type="file"
+      accept="image/png, image/jpeg, image/webp"
+      onChange={handleImageUpload}
+      ref={fileInputRef}
+      className="hidden"
+    />
+
+    {/* Upload trigger */}
+    <button
+      type="button"
+      onClick={() => fileInputRef.current?.click()}
+      disabled={isUploadingImage}
+      className="px-3 py-2 border border-gray-300 rounded-md flex items-center gap-1.5 bg-gray-50 hover:bg-gray-100 disabled:opacity-60 whitespace-nowrap"
+    >
+      {isUploadingImage ? (
+        <Loader2 className="w-4 h-4 animate-spin" />
+      ) : (
+        <Upload className="w-4 h-4" />
+      )}
+      <span className="text-xs font-medium">
+        {isUploadingImage ? "Uploading..." : "Upload"}
+      </span>
+    </button>
+  </div>
+
+  {/* Helper + error */}
+  <p className="text-[10px] text-gray-400 mt-1">
+    Max 1MB • JPG, PNG, WEBP (HEIC/HEIF not supported)
+  </p>
+  {uploadError && (
+    <p className="text-red-500 text-[11px] mt-1 flex items-center gap-1">
+      <AlertTriangle className="w-3 h-3 shrink-0" />
+      {uploadError}
+    </p>
+  )}
+
+  {/* ── PREVIEW / DROP ZONE ── */}
+  {draft.featured_image ? (
+    <div className="relative w-full h-48 bg-gray-100 border border-gray-300 rounded-md overflow-hidden group mt-2">
+      <img
+        src={draft.featured_image}
+        alt="Preview"
+        className="w-full h-full object-cover"
+        onError={(e) => {
+          (e.currentTarget as HTMLImageElement).style.opacity = "0.3";
+        }}
+      />
+      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="px-4 py-2 bg-white text-black text-xs font-bold uppercase rounded"
+        >
+          Change Image
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            setDraft((prev) => ({ ...prev, featured_image: "" }))
+          }
+          className="px-4 py-2 bg-red-600 text-white text-xs font-bold uppercase rounded"
+        >
+          Remove
+        </button>
+      </div>
+    </div>
+  ) : (
+    <div
+      onClick={() => fileInputRef.current?.click()}
+      className="w-full h-32 bg-gray-50 border-2 border-dashed border-gray-300 rounded-md flex flex-col items-center justify-center text-gray-500 cursor-pointer hover:bg-gray-100 transition-colors mt-2"
+    >
+      {isUploadingImage ? (
+        <>
+          <Loader2 className="w-6 h-6 animate-spin mb-2" />
+          <span className="text-sm font-medium">Uploading...</span>
+        </>
+      ) : (
+        <>
+          <span className="material-symbols-outlined text-3xl mb-2">
+            cloud_upload
+          </span>
+          <span className="text-sm font-medium">Click to upload image</span>
+          <span className="text-[10px] mt-1 text-gray-400">
+            JPG, PNG, WEBP (Max 1MB)
+          </span>
+        </>
+      )}
+    </div>
+  )}
+</div>
 
               <div>
                 <label className="block text-[12px] font-semibold text-gray-700 mb-1.5">Excerpt</label>

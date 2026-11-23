@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { NewsItemPayload } from "../../types/editorial";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Edit,
   Trash2,
@@ -9,6 +8,7 @@ import {
   Loader2,
   EyeOff,
   Eye,
+  Upload,
 } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { toast } from "react-toastify";
@@ -35,24 +35,19 @@ function getChangedFields<T extends Record<string, any>>(
   updated: T,
 ): Partial<T> {
   const diff: Partial<T> = {};
-
   (Object.keys(updated) as Array<keyof T>).forEach((key) => {
     const originalValue = original[key];
     const updatedValue = updated[key];
-
     if (Array.isArray(originalValue) && Array.isArray(updatedValue)) {
-      if (JSON.stringify(originalValue) !== JSON.stringify(updatedValue)) {
+      if (JSON.stringify(originalValue) !== JSON.stringify(updatedValue))
         diff[key] = updatedValue;
-      }
     } else if (typeof originalValue === "object" && originalValue !== null) {
-      if (JSON.stringify(originalValue) !== JSON.stringify(updatedValue)) {
+      if (JSON.stringify(originalValue) !== JSON.stringify(updatedValue))
         diff[key] = updatedValue;
-      }
     } else if (originalValue !== updatedValue) {
       diff[key] = updatedValue;
     }
   });
-
   return diff;
 }
 
@@ -62,17 +57,16 @@ interface NewsManagerProps {
   defaultTab?: "latest" | "trending" | "special";
 }
 
-// 👇 emptyDraft me content khali kiya, taaki "Details coming soon" na aaye
 const emptyDraft: any = {
   title: "",
   excerpt: "",
-  content: "", 
+  content: "",
   category: ["home_decor"],
   news_type: "latest",
   featured_image_url: "",
   read_time: 4,
   status: "draft",
-  layout_type: "card", // Default layout
+  layout_type: "card",
   is_active: true,
 };
 
@@ -95,17 +89,17 @@ export const NewsManager: React.FC<NewsManagerProps> = ({
   const [selectedCategory, setSelectedCategory] = useState("home_decor");
   const [deleteItemId, setDeleteItemId] = useState<string | null>(null);
 
-  // useEffect(() => {
-  //   setActiveTab(defaultTab);
-  //   setDraft((prev: any) => ({ ...prev, news_type: defaultTab }));
-  //   setSelectedCategory("home_decor");
-  //   setEditingId(null); 
-  // }, [defaultTab]);
-  
-useEffect(() => {
+  // Image Upload State
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Reset form when opened
+  useEffect(() => {
     if (isModalOpen && !editingId) {
       setDraft({ ...emptyDraft, news_type: activeTab });
       setSelectedCategory("home_decor");
+      setUploadError("");
     }
   }, [isModalOpen, editingId, activeTab]);
 
@@ -133,17 +127,11 @@ useEffect(() => {
     fetchNews();
   }, [session]);
 
-  const handleOpenCreate = () => {
-    setEditingId(null);
-    setDraft({ ...emptyDraft, news_type: activeTab });
-    setSelectedCategory("home_decor");
-    setIsModalOpen(true);
-  };
-
   const handleOpenEdit = (item: any) => {
     setEditingId(item.id!);
     setDraft({ ...item });
     setSelectedCategory(item.category?.[0] || "home_decor");
+    setUploadError("");
     setIsModalOpen(true);
   };
 
@@ -152,19 +140,79 @@ useEffect(() => {
     setEditingId(null);
   };
 
+  // 🔥 Image Upload Function
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    const file = files[0];
+
+    // 1. Validation: Size (1MB limit)
+    if (file.size > 1024 * 1024) {
+      setUploadError("Image exceeds the 1MB size limit.");
+      return;
+    }
+
+    // 2. Validation: HEIC/HEIF check
+    if (
+      file.name.toLowerCase().endsWith(".heic") ||
+      file.name.toLowerCase().endsWith(".heif")
+    ) {
+      setUploadError(
+        "HEIC/HEIF format is not supported. Please use JPG or PNG.",
+      );
+      return;
+    }
+
+    setUploadError("");
+    setIsUploadingImage(true);
+
+    const formData = new FormData();
+    formData.append("image", file);
+    formData.append("type", "news_image");
+
+    try {
+      const res = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/v1/common/upload-image`,
+        {
+          method: "POST",
+          headers: {
+            "Access-Token": session?.accessToken || "",
+            "Refresh-Token": session?.refreshToken || "",
+          },
+          body: formData,
+        },
+      );
+
+      const data = await res.json();
+
+      if (data?.meta?.status === 200 && data?.data?.image_url?.url) {
+        const uploadedUrl = data.data.image_url.url;
+        setDraft((prev: any) => ({ ...prev, featured_image_url: uploadedUrl }));
+      } else {
+        setUploadError(data?.meta?.message || "Failed to upload image.");
+      }
+    } catch (err: any) {
+      console.error("Upload failed:", err);
+      setUploadError(err.message || "Something went wrong.");
+    } finally {
+      setIsUploadingImage(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draft.title || !draft.featured_image_url)
-      return toast.error("Title & Image required");
+    if (!draft.title || !draft.featured_image_url) {
+      return toast.error("Title & Image are required");
+    }
 
     setIsSubmitting(true);
-
     const newPayload = {
       ...draft,
       news_type: activeTab,
       category: [selectedCategory],
       read_time: Number(draft.read_time),
-      layout_type: draft.layout_type || "card", // Ensure layout_type is sent
+      layout_type: draft.layout_type || "card",
     };
 
     try {
@@ -175,19 +223,15 @@ useEffect(() => {
       if (editingId) {
         url = `${NEWS_API}/${editingId}`;
         method = "PUT";
-
         const originalItem = items.find((i) => i.id === editingId);
-
         if (originalItem) {
           const changedData = getChangedFields(originalItem, newPayload);
-
           if (Object.keys(changedData).length === 0) {
             toast.info("No changes made.");
             setIsModalOpen(false);
             setIsSubmitting(false);
             return;
           }
-
           payloadToSend = changedData;
         }
       }
@@ -242,7 +286,10 @@ useEffect(() => {
     try {
       await fetchApiResponse(`${NEWS_API}/${deleteItemId}`, {
         method: "DELETE",
-        headers: { "Access-Token": session?.accessToken || "" },
+        headers: {
+          "Access-Token": session?.accessToken || "",
+          "Refresh-Token": session?.refreshToken || "",
+        },
       });
       toast.success("Deleted successfully");
     } catch {
@@ -435,13 +482,12 @@ useEffect(() => {
                   </div>
                 </div>
 
-                {/* 👇 LAYOUT TYPE DROPDOWN 👇 */}
                 <div>
                   <label className="block text-[12px] font-semibold text-gray-700 mb-1.5">
                     Layout Type
                   </label>
                   <select
-                    value={draft.layout_type || "card"} 
+                    value={draft.layout_type || "card"}
                     onChange={(e) =>
                       setDraft({ ...draft, layout_type: e.target.value })
                     }
@@ -453,19 +499,101 @@ useEffect(() => {
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-[12px] font-semibold text-gray-700 mb-1.5">
-                    Image URL *
-                  </label>
-                  <input
-                    required
-                    value={draft.featured_image_url}
-                    onChange={(e) =>
-                      setDraft({ ...draft, featured_image_url: e.target.value })
-                    }
-                    className="w-full border rounded-md px-3 py-2 text-[13px]"
-                  />
-                </div>
+                {/* 👇 NAYA IMAGE UPLOAD FIELD 👇 */}
+               <div>
+  <label className="block text-[12px] font-semibold text-gray-700 mb-1.5">
+    Featured Image *
+  </label>
+
+  {/* ── URL INPUT + UPLOAD BUTTON ── */}
+  <div className="flex gap-2">
+    <input
+      type="text"
+      value={draft.featured_image_url || ""}
+      onChange={(e) =>
+        setDraft((prev: any) => ({
+          ...prev,
+          featured_image_url: e.target.value,
+        }))
+      }
+      placeholder="Paste image URL or click Upload"
+      className="flex-1 border border-gray-300 p-2 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
+      readOnly={isUploadingImage}
+    />
+
+    {/* Hidden file input */}
+    <input
+      type="file"
+      accept="image/png, image/jpeg, image/webp"
+      onChange={handleImageUpload}
+      ref={fileInputRef}
+      className="hidden"
+    />
+
+    {/* Upload trigger */}
+    <button
+      type="button"
+      onClick={() => fileInputRef.current?.click()}
+      disabled={isUploadingImage}
+      className="px-3 py-2 border border-gray-300 rounded-md flex items-center gap-1.5 bg-gray-50 hover:bg-gray-100 disabled:opacity-60 whitespace-nowrap"
+    >
+      {isUploadingImage ? (
+        <Loader2 className="w-4 h-4 animate-spin" />
+      ) : (
+        <Upload className="w-4 h-4" />
+      )}
+      <span className="text-xs font-medium">
+        {isUploadingImage ? "Uploading..." : "Upload"}
+      </span>
+    </button>
+  </div>
+
+  {/* Helper + error */}
+  <p className="text-[10px] text-gray-400 mt-1">
+    Max 1MB • JPG, PNG, WEBP (HEIC/HEIF not supported)
+  </p>
+  {uploadError && (
+    <p className="text-red-500 text-[11px] mt-1 flex items-center gap-1">
+      <AlertTriangle className="w-3 h-3 shrink-0" />
+      {uploadError}
+    </p>
+  )}
+
+  {/* ── PREVIEW / DROP ZONE ── */}
+  {draft.featured_image_url && (
+    <div className="relative w-full h-40 bg-gray-100 border border-gray-300 rounded-md overflow-hidden group mt-2">
+      <img
+        src={draft.featured_image_url}
+        alt="Preview"
+        className="w-full h-full object-cover"
+        onError={(e) => {
+          (e.currentTarget as HTMLImageElement).style.opacity = "0.3";
+        }}
+      />
+      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="px-3 py-1.5 bg-white text-black text-[11px] font-bold uppercase rounded"
+        >
+          Change
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            setDraft((prev: any) => ({
+              ...prev,
+              featured_image_url: "",
+            }))
+          }
+          className="px-3 py-1.5 bg-red-600 text-white text-[11px] font-bold uppercase rounded"
+        >
+          Remove
+        </button>
+      </div>
+    </div>
+  )}
+</div>
 
                 <div>
                   <label className="block text-[12px] font-semibold text-gray-700 mb-1.5">
@@ -481,7 +609,6 @@ useEffect(() => {
                   />
                 </div>
 
-                {/* 👇 CONTENT TEXTAREA ADD KIYA 👇 */}
                 <div>
                   <label className="block text-[12px] font-semibold text-gray-700 mb-1.5">
                     Content (HTML)
@@ -513,6 +640,7 @@ useEffect(() => {
               </form>
 
               {/* RIGHT: LIVE PREVIEW */}
+              {/* RIGHT: LIVE PREVIEW */}
               <div className="w-full lg:w-1/2 bg-[#fcf9f8] border-l p-6 overflow-y-auto hidden lg:block">
                 <span className="text-[11px] font-bold uppercase tracking-widest text-gray-400 block mb-4">
                   Live Website Preview
@@ -531,32 +659,34 @@ useEffect(() => {
                         </h2>
                       </div>
                     </div>
-                    <div className="flex flex-col gap-4">
-                      <div className="aspect-[4/3] w-full bg-gray-100 overflow-hidden">
-                        {draft.featured_image_url ? (
-                          <img
-                            src={draft.featured_image_url}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-gray-400 text-xs">
-                            Image
-                          </div>
-                        )}
-                      </div>
-                      <span className="text-[9px] font-bold uppercase tracking-widest text-[#3B6BB0] block">
-                        {selectedCategory.replace("_", " ")} / TOKYO
-                      </span>
-                      <h3 className="font-serif text-[24px] text-[#1a1a1a] leading-tight mb-1">
-                        {draft.title || "Less floor area. More possibilities."}
-                      </h3>
-                      <p className="text-[12px] text-gray-600 line-clamp-2">
-                        {draft.excerpt || "Inside the compact homes..."}
-                      </p>
-                      <div className="text-[10px] text-gray-400 mt-2">
-                        By Editorial Desk · 14 Oct 2026 · {draft.read_time} min
-                        read
-                      </div>
+
+                    {/* 🔥 IMAGE PREVIEW 🔥 */}
+                    <div className="w-full h-48 bg-gray-100 mb-4 overflow-hidden">
+                      {draft.featured_image_url ? (
+                        <img
+                          src={draft.featured_image_url}
+                          alt="Preview"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-gray-400 text-sm">
+                          No Image Uploaded Yet
+                        </div>
+                      )}
+                    </div>
+
+                    <span className="text-[9px] font-bold uppercase tracking-widest text-[#3B6BB0] block">
+                      {selectedCategory.replace("_", " ")} / TOKYO
+                    </span>
+                    <h3 className="font-serif text-[24px] text-[#1a1a1a] leading-tight mb-1">
+                      {draft.title || "Less floor area. More possibilities."}
+                    </h3>
+                    <p className="text-[12px] text-gray-600 line-clamp-2">
+                      {draft.excerpt || "Inside the compact homes..."}
+                    </p>
+                    <div className="text-[10px] text-gray-400 mt-2">
+                      By Editorial Desk · 14 Oct 2026 · {draft.read_time} min
+                      read
                     </div>
                   </div>
                 )}
@@ -574,31 +704,74 @@ useEffect(() => {
                         </h2>
                       </div>
                     </div>
+
+                    {/* 🔥 IMAGE PREVIEW 🔥 */}
+                    <div className="w-full h-48 bg-gray-800 mb-4 overflow-hidden">
+                      {draft.featured_image_url ? (
+                        <img
+                          src={draft.featured_image_url}
+                          alt="Preview"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-gray-500 text-sm">
+                          No Image Uploaded Yet
+                        </div>
+                      )}
+                    </div>
+
+                    <span className="text-[9px] font-bold uppercase tracking-widest text-[#88B0E8] block">
+                      {selectedCategory.replace("_", " ")}
+                    </span>
+                    <h3 className="font-serif text-[22px] text-white leading-tight mb-1">
+                      {draft.title || "The circular interiors report"}
+                    </h3>
+                    <p className="text-[13px] text-gray-300 line-clamp-3">
+                      {draft.excerpt || "Repair, reuse and the realities..."}
+                    </p>
+                    <div className="text-[11px] text-gray-400 mt-2">
+                      Published 14 Oct 2026 · {draft.read_time} min read
+                    </div>
+                  </div>
+                )}
+
+                {/* TRENDING PREVIEW (Agar 'trending' tab hai to) */}
+                {activeTab === "trending" && (
+                  <div className="bg-white p-5 shadow-sm border border-gray-200 rounded-md">
+                    <div className="flex justify-between items-end mb-4 border-b border-gray-200 pb-2">
+                      <div>
+                        <span className="text-[9px] font-bold uppercase tracking-widest text-[#3B6BB0] block mb-0.5">
+                          What's shaping the conversation
+                        </span>
+                        <h2 className="font-serif text-[22px] text-[#1a1a1a] leading-none">
+                          Trending Stories
+                        </h2>
+                      </div>
+                    </div>
+
                     <div className="flex flex-col gap-4">
-                      <div className="aspect-[4/3] w-full bg-gray-800 overflow-hidden">
+                      <div className="w-full h-48 bg-gray-100 mb-2 overflow-hidden">
                         {draft.featured_image_url ? (
                           <img
                             src={draft.featured_image_url}
+                            alt="Preview"
                             className="w-full h-full object-cover"
                           />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center text-gray-500 text-xs">
+                          <div className="w-full h-full flex items-center justify-center text-gray-400 text-sm">
                             Image
                           </div>
                         )}
                       </div>
-                      <span className="text-[9px] font-bold uppercase tracking-widest text-[#88B0E8] block">
+                      <span className="text-[9px] font-bold uppercase tracking-widest text-[#3B6BB0] block">
                         {selectedCategory.replace("_", " ")}
                       </span>
-                      <h3 className="font-serif text-[22px] text-white leading-tight mb-1">
-                        {draft.title || "The circular interiors report"}
+                      <h3 className="font-serif text-[20px] text-[#1a1a1a] leading-tight mb-1">
+                        {draft.title || "Trending Story Title"}
                       </h3>
-                      <p className="text-[13px] text-gray-300 line-clamp-3">
-                        {draft.excerpt || "Repair, reuse and the realities..."}
+                      <p className="text-[12px] text-gray-600 line-clamp-2">
+                        {draft.excerpt || "Trending excerpt..."}
                       </p>
-                      <div className="text-[11px] text-gray-400 mt-2">
-                        Published 14 Oct 2026 · {draft.read_time} min read
-                      </div>
                     </div>
                   </div>
                 )}

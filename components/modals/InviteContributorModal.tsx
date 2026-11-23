@@ -1,5 +1,11 @@
+"use client";
+
 import { DesignerPayload } from "@/helper/designers";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { useSession } from "next-auth/react";
+import { Upload, Loader2, AlertTriangle } from "lucide-react";
+
+const UPLOAD_API = `${process.env.NEXT_PUBLIC_API_URL}/api/v1/common/upload-image`;
 
 interface InviteContributorModalProps {
   isOpen: boolean;
@@ -8,12 +14,113 @@ interface InviteContributorModalProps {
   onInvite: (designer: DesignerPayload) => Promise<void> | void;
 }
 
+/* ───────────────────────── ImageField (URL + Upload) ───────────────────────── */
+interface ImageFieldProps {
+  label: string;
+  value: string;
+  onChange: (url: string) => void;
+  onUpload: (file: File) => void;
+  isUploading: boolean;
+  error?: string;
+  previewClassName?: string;
+}
+
+const ImageField: React.FC<ImageFieldProps> = ({
+  label,
+  value,
+  onChange,
+  onUpload,
+  isUploading,
+  error,
+  previewClassName = "w-24 h-24 rounded-md",
+}) => {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    if (file) onUpload(file);
+  };
+
+  return (
+    <div>
+      <label className="block font-sans text-[12px] font-semibold uppercase tracking-wider text-[#5e5e5c] mb-1">
+        {label}
+      </label>
+
+      <div className="flex gap-2">
+        <input
+          type="url"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="https://..."
+          readOnly={isUploading}
+          className="flex-1 px-3.5 py-2 bg-[#F9F8F6] border border-[#E2DFD8] font-sans text-[14px] text-[#1c1b1b] focus:outline-none focus:border-[#0b1f3a]"
+        />
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/png, image/jpeg, image/jpg, image/webp"
+          onChange={handleFileChange}
+          className="hidden"
+        />
+
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={isUploading}
+          className="px-3 py-2 border border-[#E2DFD8] bg-white hover:bg-gray-50 flex items-center gap-1.5 disabled:opacity-60 whitespace-nowrap cursor-pointer"
+        >
+          {isUploading ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <Upload className="w-4 h-4" />
+          )}
+          <span className="text-xs font-medium">
+            {isUploading ? "Uploading..." : "Upload"}
+          </span>
+        </button>
+      </div>
+
+      <p className="text-[10px] text-gray-400 mt-1">
+        Max 1MB • JPG, PNG, WEBP (HEIC/HEIF not supported)
+      </p>
+
+      {error && (
+        <p className="text-red-500 text-[11px] mt-1 flex items-center gap-1">
+          <AlertTriangle className="w-3 h-3 shrink-0" />
+          {error}
+        </p>
+      )}
+
+      {value && (
+        <div
+          className={`mt-2 bg-gray-100 border border-[#E2DFD8] overflow-hidden ${previewClassName}`}
+        >
+          <img
+            src={value}
+            alt={label}
+            className="w-full h-full object-cover"
+            onError={(e) => {
+              (e.currentTarget as HTMLImageElement).style.opacity = "0.3";
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+};
+
+/* ───────────────────────── InviteContributorModal ───────────────────────── */
 export const InviteContributorModal: React.FC<InviteContributorModalProps> = ({
   isOpen,
   isSubmitting = false,
   onClose,
   onInvite,
 }) => {
+  const { data: session } = useSession();
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [excerpt, setExcerpt] = useState("");
@@ -28,7 +135,92 @@ export const InviteContributorModal: React.FC<InviteContributorModalProps> = ({
   const [layoutType, setLayoutType] = useState("");
   const [error, setError] = useState("");
 
+  // Upload state
+  const [uploadingField, setUploadingField] = useState<
+    "avatar_url" | "featured_image_url" | null
+  >(null);
+  const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({});
+
+  // Clear upload errors when modal closes
+  useEffect(() => {
+    if (!isOpen) {
+      setUploadErrors({});
+      setUploadingField(null);
+    }
+  }, [isOpen]);
+
+  /* ───── Upload handler ───── */
+  const handleImageUpload = async (
+    field: "avatar_url" | "featured_image_url",
+    file: File
+  ) => {
+    // 1MB limit
+    if (file.size > 1024 * 1024) {
+      setUploadErrors((prev) => ({
+        ...prev,
+        [field]: "Image exceeds the 1MB size limit.",
+      }));
+      return;
+    }
+
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith(".heic") || lower.endsWith(".heif")) {
+      setUploadErrors((prev) => ({
+        ...prev,
+        [field]: "HEIC/HEIF format is not supported. Please use JPG or PNG.",
+      }));
+      return;
+    }
+
+    setUploadErrors((prev) => {
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+
+    setUploadingField(field);
+
+    const formData = new FormData();
+    formData.append("image", file);
+    formData.append("type", "design_tech_image");
+
+    try {
+      const res = await fetch(UPLOAD_API, {
+        method: "POST",
+        headers: {
+          "Access-Token": session?.accessToken || "",
+          "Refresh-Token": session?.refreshToken || "",
+        },
+        body: formData,
+      });
+
+      const data = await res.json();
+
+      if (data?.meta?.status === 200 && data?.data?.image_url?.url) {
+        const url: string = data.data.image_url.url;
+        if (field === "avatar_url") setAvatarUrl(url);
+        else setFeaturedImageUrl(url);
+      } else {
+        setUploadErrors((prev) => ({
+          ...prev,
+          [field]: data?.meta?.message || "Failed to upload image.",
+        }));
+      }
+    } catch (err: any) {
+      console.error("Upload failed:", err);
+      setUploadErrors((prev) => ({
+        ...prev,
+        [field]: err?.message || "Something went wrong.",
+      }));
+    } finally {
+      setUploadingField(null);
+    }
+  };
+
   if (!isOpen) return null;
+
+  const isAnyUploading = uploadingField !== null;
+  const isFormBusy = isSubmitting || isAnyUploading;
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -91,7 +283,7 @@ export const InviteContributorModal: React.FC<InviteContributorModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            disabled={isSubmitting}
+            disabled={isFormBusy}
             className="text-[#5e5e5c] hover:text-[#000615] text-[22px] leading-none cursor-pointer disabled:opacity-50"
             aria-label="Close modal"
           >
@@ -191,27 +383,27 @@ export const InviteContributorModal: React.FC<InviteContributorModalProps> = ({
             />
           </div>
 
-          <div>
-            <label className={labelClass}>Avatar Image URL</label>
-            <input
-              type="url"
-              value={avatarUrl}
-              onChange={(e) => setAvatarUrl(e.target.value)}
-              placeholder="https://..."
-              className={inputClass}
-            />
-          </div>
+          {/* Avatar: URL + Upload */}
+          <ImageField
+            label="Avatar Image"
+            value={avatarUrl}
+            onChange={setAvatarUrl}
+            onUpload={(file) => handleImageUpload("avatar_url", file)}
+            isUploading={uploadingField === "avatar_url"}
+            error={uploadErrors.avatar_url}
+            previewClassName="w-16 h-16 rounded-full"
+          />
 
-          <div>
-            <label className={labelClass}>Featured Image URL</label>
-            <input
-              type="url"
-              value={featuredImageUrl}
-              onChange={(e) => setFeaturedImageUrl(e.target.value)}
-              placeholder="https://..."
-              className={inputClass}
-            />
-          </div>
+          {/* Featured: URL + Upload */}
+          <ImageField
+            label="Featured Image"
+            value={featuredImageUrl}
+            onChange={setFeaturedImageUrl}
+            onUpload={(file) => handleImageUpload("featured_image_url", file)}
+            isUploading={uploadingField === "featured_image_url"}
+            error={uploadErrors.featured_image_url}
+            previewClassName="w-32 h-20 rounded-md"
+          />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -247,7 +439,7 @@ export const InviteContributorModal: React.FC<InviteContributorModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              disabled={isSubmitting}
+              disabled={isFormBusy}
               className="px-4 py-2 border border-[#E2DFD8] font-sans text-[13px] text-[#5e5e5c] hover:text-[#000615] disabled:opacity-50"
             >
               Cancel
@@ -255,10 +447,14 @@ export const InviteContributorModal: React.FC<InviteContributorModalProps> = ({
 
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isFormBusy}
               className="px-5 py-2.5 bg-[#0b1f3a] text-white font-sans text-[13px] uppercase tracking-wider font-semibold hover:bg-[#8C3F2E] disabled:opacity-50"
             >
-              {isSubmitting ? "Saving..." : "Create Designer"}
+              {isSubmitting
+                ? "Saving..."
+                : isAnyUploading
+                ? "Uploading..."
+                : "Create Designer"}
             </button>
           </div>
         </form>
