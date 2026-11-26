@@ -33,7 +33,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavClick }) => {
             Typographic Scale
           </button>
           <button
-            onClick={() => onNavClick('projects-and-monographs')}
+            onClick={() => onNavClick('projects')}
             className="hover:text-on-surface transition-colors cursor-pointer"
           >
             Archive Index

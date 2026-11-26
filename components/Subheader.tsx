@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Search, Bell, Plus } from 'lucide-react';
 import { NavTab } from '../types/editorial';
 
@@ -125,6 +125,34 @@ const getHeaderDetails = () => {
       };
   }
 };
+  const [localQuery, setLocalQuery] = useState(searchQuery);
+  const debouncedRef= useRef<ReturnType <typeof setTimeout> | null>(null);
+
+  useEffect(()=>{
+    setLocalQuery(searchQuery);
+  },[searchQuery]);
+
+  useEffect(()=>{
+    return function(){
+      if(debouncedRef.current) clearTimeout(debouncedRef.current);
+    }
+  },[])
+
+const handleSearchInput =(e:React.ChangeEvent<HTMLInputElement>)=>{
+  let value = e.target.value;
+  setLocalQuery(value)
+
+ if (debouncedRef.current) 
+  {
+    clearTimeout(debouncedRef.current);
+  }
+
+  debouncedRef.current = setTimeout(()=> {
+    console.log('[3] debounce fired, sending:', value); // fires 500ms after last key
+    onSearchChange(value)
+  }, 500);
+}
+
 
   const { title, addLabel,subheading1,subheading2 } = getHeaderDetails();
 
@@ -151,24 +179,24 @@ const getHeaderDetails = () => {
       <div className="flex items-center gap-4">
         
         {/* Search Bar */}
-        <div className="relative hidden md:flex items-center">
+        {/* <div className="relative hidden md:flex items-center">
           <span className="absolute left-3 text-gray-400">
             <Search className="w-4 h-4" />
           </span>
           <input
             type="search"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
+            value={localQuery}
+            onChange={(e)=>handleSearchInput(e)}
             placeholder="Search archives..."
             className="w-64 pl-9 pr-4 py-1.5 bg-gray-50 text-gray-800 text-[13px] border border-gray-200 rounded-md focus:outline-none focus:border-primary-container focus:bg-white transition-colors"
           />
-        </div>
+        </div> */}
 
         {/* Notifications */}
-        <button className="relative p-2 text-gray-500 hover:text-gray-900 transition-colors rounded-full hover:bg-gray-100">
+        {/* <button className="relative p-2 text-gray-500 hover:text-gray-900 transition-colors rounded-full hover:bg-gray-100">
           <Bell className="w-5 h-5" />
           <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border border-white" />
-        </button>
+        </button> */}
 
         {/* Global Add Button */}
         <button

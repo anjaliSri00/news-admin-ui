@@ -6,6 +6,7 @@ import { toast } from 'react-toastify';
 export interface MetaEnvelope<T> {
   meta: { status: number; message: string };
   data: T;
+  errors?: { msg: string; param?: string }[];
 }
 
 export interface ApiResult<T> {
@@ -93,6 +94,10 @@ export interface InternalMeUser {
   code: string;
   name: string;
   email: string;
+   mobile?: string | null;      // 8–20 digits
+  bio?: string | null;         // max 500 chars
+  is_active?: boolean;         // account status
+  user_type?: string | null;   // UUID — only returned by /update, not /me
   is_superadmin: boolean;
   avatar: string | null;
   job_title: string | null;
@@ -156,6 +161,57 @@ export async function internalMe(
     },
   );
 }
+
+// helper/api_data_store.ts
+export interface UpdateUserPayload {
+  name?: string;
+  email?: string;
+  mobile?: string | null;
+  user_type?: string | null;
+  is_active?: boolean;
+  is_superadmin?: boolean;
+  job_title?: string | null;
+  bio?: string | null;
+  avatar?: string | null;
+}
+
+export type UpdatedUserResponse = Pick<
+  InternalMeUser,
+  | 'id'
+  | 'code'
+  | 'name'
+  | 'email'
+  | 'mobile'
+  | 'user_type'
+  | 'is_active'
+  | 'is_superadmin'
+  | 'job_title'
+  | 'bio'
+  | 'avatar'
+> & { updated_at: string };
+
+export const internalUpdateUser = async (
+  baseUrl: string,
+  accessToken: string,
+  refreshToken: string | undefined,
+  userId: string,
+  payload: UpdateUserPayload,
+) => {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'Access-Token': accessToken,
+  };
+  if (refreshToken) headers['Refresh-Token'] = refreshToken;
+
+  return fetchApiResponseFull<{ user: UpdatedUserResponse }>(
+    `${baseUrl}/api/v1/internal-dashboard/users/update/${userId}`,
+    {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify(payload),
+    },
+  );
+};
 
 export async function internalLogout(
   baseUrl: string,

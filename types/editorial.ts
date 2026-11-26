@@ -108,6 +108,10 @@ export interface MeApiUser {
   code: string;
   name: string;
   email: string;
+  mobile?: string | null;
+  bio?: string | null;
+  is_active?: boolean;
+  user_type?: string | null;
   is_superadmin: boolean;
   avatar: string | null;
   job_title: string | null;
@@ -131,17 +135,21 @@ export interface MeApiResponse {
 
 
 export interface NewsItemPayload {
-  // id?: string;
+  id?: string;
   title: string;
   excerpt: string;
   content?: string;
-  category: string[]; // Array as per backend validation
+  category: string[];
   news_type: 'latest' | 'trending' | 'special';
-  featured_image_url: string;
+  featured_image_url?: string;
   read_time: number;
   status: 'draft' | 'published';
   layout_type: 'card' | 'featured' | 'compact';
   is_active: boolean;
+  is_featured?: boolean;        // ← add this
+  time?: string;
+  date?: string;
+  author?: string;
 }
 
 

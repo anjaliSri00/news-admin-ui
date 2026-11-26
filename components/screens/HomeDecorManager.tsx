@@ -27,11 +27,13 @@ const emptyDraft: Omit<HomeDecorPayload, 'id'> = {
 interface HomeDecorManagerProps {
   isModalOpen: boolean;
   setIsModalOpen: (open: boolean) => void;
+  searchQuery:string
 }
 
 export const HomeDecorManager: React.FC<HomeDecorManagerProps> = ({ 
   isModalOpen, 
-  setIsModalOpen 
+  setIsModalOpen,
+  searchQuery
 }) => {
   const [originalDraft, setOriginalDraft] =
   useState<Omit<HomeDecorPayload, 'id'> | null>(null);

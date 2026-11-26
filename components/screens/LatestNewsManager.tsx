@@ -10,58 +10,77 @@ const INITIAL_MOCK_NEWS: NewsItemPayload[] = [
     id: 'news-1',
     title: 'Less floor area. More possibilities.',
     excerpt: 'Inside the compact homes challenging the idea that better living means building bigger.',
-    category: 'URBAN LIVING / TOKYO',
-    featured_image: 'https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&q=80&w=800',
+    category: ['URBAN LIVING / TOKYO'],
+    news_type: 'latest',                        // ← added
+    featured_image_url: 'https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&q=80&w=800',  // ← renamed
     date: '14 Oct 2026',
     time: '08:45 GMT',
     author: 'Kenji Mori',
-    read_time: '6 min read',
+    read_time: 6,
     is_featured: true,
     status: 'published',
+    layout_type: 'featured',                    // ← added (this is the hero card)
+    is_active: true,                            // ← added
   },
   {
     id: 'news-2',
     title: 'A former school in Porto finds a second life as a neighbourhood library',
     excerpt: 'A careful retrofit puts public space ahead of spectacle.',
-    category: 'ARCHITECTURE',
-    featured_image: 'https://images.unsplash.com/photo-1791676126920-bf915893508b?q=80&w=1974&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D',
+    category: ['ARCHITECTURE'],
+    news_type: 'latest',                        // ← added
+    featured_image_url: 'https://images.unsplash.com/photo-1791676126920-bf915893508b?q=80&w=1974&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D',
     date: '14 Oct 2026',
     time: '08:45 GMT',
     is_featured: false,
+    read_time: 4,                               // ← added
     status: 'published',
+    layout_type: 'card',                        // ← added
+    is_active: true,                            // ← added
   },
   {
     id: 'news-3',
     title: 'A new generation of acoustic lighting does double duty',
     excerpt: 'Lighting studios turn down the volume without losing warmth.',
-    category: 'PRODUCTS',
-    featured_image: 'https://images.unsplash.com/photo-1513506003901-1e6a229e2d15?auto=format&fit=crop&q=80&w=400',
+    category: ['PRODUCTS'],
+    news_type: 'latest',
+    featured_image_url: 'https://images.unsplash.com/photo-1513506003901-1e6a229e2d15?auto=format&fit=crop&q=80&w=400',
     date: '14 Oct 2026',
     time: '08:10 GMT',
     is_featured: false,
+    read_time: 4,
     status: 'published',
+    layout_type: 'card',                        // ← added
+    is_active: true,
   },
   {
     id: 'news-4',
     title: 'The kitchen island is making room for the family table',
     excerpt: 'Designers rethink the social heart of the home.',
-    category: 'HOME DECOR',
-    featured_image: 'https://images.unsplash.com/photo-1556910103-1c02745aae4d?auto=format&fit=crop&q=80&w=400',
+    category: ['HOME DECOR'],
+    news_type: 'latest',
+    featured_image_url: 'https://images.unsplash.com/photo-1556910103-1c02745aae4d?auto=format&fit=crop&q=80&w=400',
     date: '14 Oct 2026',
     time: '07:30 GMT',
     is_featured: false,
     status: 'published',
+    layout_type: 'card',
+    read_time: 5,
+    is_active: true,
   },
   {
     id: 'news-5',
     title: 'Small studios, shared resources: the rise of the design collective',
     excerpt: 'A more collaborative model for independent practice.',
-    category: 'INDUSTRY',
-    featured_image: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&q=80&w=400',
+    category: ['INDUSTRY'],
+    news_type: 'latest',
+    featured_image_url: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&q=80&w=400',
+    read_time: 3,
     date: '13 Oct 2026',
     time: '16:20 GMT',
     is_featured: false,
     status: 'published',
+    layout_type: 'card',
+    is_active: true,
   },
 ];
 interface LatestNewsManagerProps {
@@ -71,14 +90,17 @@ interface LatestNewsManagerProps {
 const emptyDraft: Omit<NewsItemPayload, 'id'> = {
   title: '',
   excerpt: '',
-  category: '',
-  featured_image: '',
+  category: [],
+  featured_image_url: '',
   date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
   time: '10:00 GMT',
   author: '',
-  read_time: '4 min read',
+  read_time: 4,
   is_featured: false,
   status: 'draft',
+  news_type:'latest',
+  layout_type:'card',
+  is_active:false,
 };
 
 export const LatestNewsManager: React.FC<LatestNewsManagerProps> = ({isModalOpen,setIsModalOpen}) => {
@@ -156,7 +178,7 @@ export const LatestNewsManager: React.FC<LatestNewsManagerProps> = ({isModalOpen
                 <tr key={item.id} className="hover:bg-gray-50/50">
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-3">
-                      {item.featured_image && <img src={item.featured_image} className="w-10 h-10 rounded object-cover" />}
+                      {item.featured_image_url && <img src={item.featured_image_url} className="w-10 h-10 rounded object-cover" />}
                       <div>
                         <div className="font-serif font-medium text-gray-900 line-clamp-1">{item.title}</div>
                         <div className="text-xs text-gray-500 line-clamp-1">{item.excerpt}</div>
@@ -218,7 +240,7 @@ export const LatestNewsManager: React.FC<LatestNewsManagerProps> = ({isModalOpen
             {featuredItem && (
               <div className="lg:col-span-5 flex flex-col group cursor-pointer">
                 <div className="aspect-[4/3] w-full bg-gray-100 overflow-hidden mb-4">
-                  <img src={featuredItem.featured_image} alt={featuredItem.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                  <img src={featuredItem.featured_image_url} alt={featuredItem.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                 </div>
                 <span className="text-[10px] font-bold uppercase tracking-widest text-[#3B6BB0] mb-2">
                   {featuredItem.category}
@@ -241,7 +263,7 @@ export const LatestNewsManager: React.FC<LatestNewsManagerProps> = ({isModalOpen
                 <div key={item.id} className="flex flex-col group cursor-pointer border-b border-gray-100 pb-6 sm:border-b-0 sm:pb-0">
                   <div className="flex items-start gap-4">
                     <div className="w-24 h-24 shrink-0 bg-gray-100 overflow-hidden rounded-sm">
-                      <img src={item.featured_image} alt={item.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                      <img src={item?.featured_image_url} alt={item.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                     </div>
                     <div>
                       <span className="text-[10px] font-bold uppercase tracking-widest text-[#3B6BB0] block mb-1">
@@ -312,7 +334,7 @@ export const LatestNewsManager: React.FC<LatestNewsManagerProps> = ({isModalOpen
 
               <div>
                 <label className="block text-xs font-bold mb-1">Image URL</label>
-                <input required value={draft.featured_image} onChange={e => setDraft({...draft, featured_image: e.target.value})} className="w-full border p-2 rounded text-sm" />
+                <input required value={draft.featured_image_url} onChange={e => setDraft({...draft, featured_image_url: e.target.value})} className="w-full border p-2 rounded text-sm" />
               </div>
 
               <div>

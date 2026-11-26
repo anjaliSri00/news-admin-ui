@@ -15,6 +15,7 @@ interface LayoutSlot {
   slot_name: string;
   type: string;
   id: string;
+  title: string;
 }
 
 const ALLOWED_TYPES = [
@@ -31,8 +32,21 @@ const ALLOWED_TYPES = [
   { label: "Trends", value: "trend" },
 ];
 
-// Helper to get only changed fields
-function getChangedFields<T extends Record<string, any>>(original: T, updated: T): Partial<T> {
+const SLOT_NAMES = [
+  "hero_left",
+  "middle_top",
+  "middle_bottom",
+  "radar_1",
+  "radar_2",
+  "radar_3",
+  "editor_note",
+] as const;
+
+/* Changed-fields helper */
+function getChangedFields<T extends Record<string, any>>(
+  original: T,
+  updated: T
+): Partial<T> {
   const diff: Partial<T> = {};
   (Object.keys(updated) as Array<keyof T>).forEach((key) => {
     if (JSON.stringify(original[key]) !== JSON.stringify(updated[key])) {
@@ -42,7 +56,25 @@ function getChangedFields<T extends Record<string, any>>(original: T, updated: T
   return diff;
 }
 
-export const OverviewScreen = ({ isModalOpen, setIsModalOpen }: OverviewScreenProps) => {
+/* Resolve the display title regardless of endpoint shape */
+function getItemTitle(item: any): string {
+  if (!item) return "";
+  return (
+    item.title ||
+    item.name ||
+    item.heading ||
+    item.label ||
+    item.slug ||
+    item.code ||
+    item.id ||
+    "Untitled"
+  );
+}
+
+export const OverviewScreen = ({
+  isModalOpen,
+  setIsModalOpen,
+}: OverviewScreenProps) => {
   const { data: session } = useSession();
 
   const [originalLayout, setOriginalLayout] = useState<any>(null);
@@ -55,15 +87,9 @@ export const OverviewScreen = ({ isModalOpen, setIsModalOpen }: OverviewScreenPr
   const [subtitle, setSubtitle] = useState("");
   const [status, setStatus] = useState("draft");
 
-  const [slots, setSlots] = useState<LayoutSlot[]>([
-    { slot_name: "hero_left", type: "", id: "" },
-    { slot_name: "middle_top", type: "", id: "" },
-    { slot_name: "middle_bottom", type: "", id: "" },
-    { slot_name: "radar_1", type: "", id: "" },
-    { slot_name: "radar_2", type: "", id: "" },
-    { slot_name: "radar_3", type: "", id: "" },
-    { slot_name: "editor_note", type: "", id: "" },
-  ]);
+  const [slots, setSlots] = useState<LayoutSlot[]>(
+    SLOT_NAMES.map((name) => ({ slot_name: name, type: "", id: "", title: "" }))
+  );
 
   const [selectedSlot, setSelectedSlot] = useState("");
   const [selectedType, setSelectedType] = useState("");
@@ -72,9 +98,11 @@ export const OverviewScreen = ({ isModalOpen, setIsModalOpen }: OverviewScreenPr
 
   const [dropdownOptions, setDropdownOptions] = useState<any[]>([]);
   const [isOptionsLoading, setIsOptionsLoading] = useState(false);
-  const [selectedItemsCache, setSelectedItemsCache] = useState<Record<string, string>>({});
+  const [selectedItemsCache, setSelectedItemsCache] = useState<
+    Record<string, string>
+  >({});
 
-  // 1. Fetch Existing Layout
+  /* ─────────────────────────── 1. Fetch Layout ─────────────────────────── */
   useEffect(() => {
     async function fetchLayout() {
       setIsLoadingLayout(true);
@@ -89,7 +117,11 @@ export const OverviewScreen = ({ isModalOpen, setIsModalOpen }: OverviewScreenPr
           }
         );
 
-        if (res.meta?.status === 200 && res.data?.layouts && res.data.layouts.length > 0) {
+        if (
+          res.meta?.status === 200 &&
+          res.data?.layouts &&
+          res.data.layouts.length > 0
+        ) {
           const layout = res.data.layouts[0];
           setOriginalLayout(layout);
           setExistingLayoutId(layout.id);
@@ -97,14 +129,50 @@ export const OverviewScreen = ({ isModalOpen, setIsModalOpen }: OverviewScreenPr
           setSubtitle(layout.subtitle || "");
           setStatus(layout.status || "draft");
 
+          // ✅ title defaults to "" — hydration effect will fill it in
           setSlots([
-            { slot_name: "hero_left", type: layout.hero_left_type || "", id: layout.hero_left_id || "" },
-            { slot_name: "middle_top", type: layout.middle_top_type || "", id: layout.middle_top_id || "" },
-            { slot_name: "middle_bottom", type: layout.middle_bottom_type || "", id: layout.middle_bottom_id || "" },
-            { slot_name: "radar_1", type: layout.radar_1_type || "", id: layout.radar_1_id || "" },
-            { slot_name: "radar_2", type: layout.radar_2_type || "", id: layout.radar_2_id || "" },
-            { slot_name: "radar_3", type: layout.radar_3_type || "", id: layout.radar_3_id || "" },
-            { slot_name: "editor_note", type: layout.editor_note_type || "", id: layout.editor_note_id || "" },
+            {
+              slot_name: "hero_left",
+              type: layout.hero_left_type || "",
+              id: layout.hero_left_id || "",
+              title: "",
+            },
+            {
+              slot_name: "middle_top",
+              type: layout.middle_top_type || "",
+              id: layout.middle_top_id || "",
+              title: "",
+            },
+            {
+              slot_name: "middle_bottom",
+              type: layout.middle_bottom_type || "",
+              id: layout.middle_bottom_id || "",
+              title: "",
+            },
+            {
+              slot_name: "radar_1",
+              type: layout.radar_1_type || "",
+              id: layout.radar_1_id || "",
+              title: "",
+            },
+            {
+              slot_name: "radar_2",
+              type: layout.radar_2_type || "",
+              id: layout.radar_2_id || "",
+              title: "",
+            },
+            {
+              slot_name: "radar_3",
+              type: layout.radar_3_type || "",
+              id: layout.radar_3_id || "",
+              title: "",
+            },
+            {
+              slot_name: "editor_note",
+              type: layout.editor_note_type || "",
+              id: layout.editor_note_id || "",
+              title: "",
+            },
           ]);
         }
       } catch (err) {
@@ -116,12 +184,14 @@ export const OverviewScreen = ({ isModalOpen, setIsModalOpen }: OverviewScreenPr
     fetchLayout();
   }, [session]);
 
-  // 2. Fetch Dropdown Data based on selected Type
+  /* ─────────────────── 2. Fetch Dropdown Options (per type) ─────────────────── */
   useEffect(() => {
     if (!selectedType) {
       setDropdownOptions([]);
       return;
     }
+
+    let cancelled = false;
 
     async function fetchOptions() {
       setIsOptionsLoading(true);
@@ -135,57 +205,144 @@ export const OverviewScreen = ({ isModalOpen, setIsModalOpen }: OverviewScreenPr
             },
           }
         );
-        setDropdownOptions(res.data?.items || []);
+        if (!cancelled) setDropdownOptions(res.data?.items || []);
       } catch (err) {
         console.error("Failed to fetch options:", err);
       } finally {
-        setIsOptionsLoading(false);
+        if (!cancelled) setIsOptionsLoading(false);
       }
     }
     fetchOptions();
+
+    return () => {
+      cancelled = true;
+    };
   }, [selectedType, session]);
 
-  // 3. Edit Button Click
+  /* ─────────────────── 3. Hydrate Titles (once per unique type) ─────────────────── */
+  useEffect(() => {
+    if (isLoadingLayout) return;
+
+    const slotsNeedingTitles = slots.filter(
+      (s) => s.id && s.type && !s.title
+    );
+    if (slotsNeedingTitles.length === 0) return;
+
+    let cancelled = false;
+
+    async function hydrateTitles() {
+      const byType: Record<string, LayoutSlot[]> = {};
+      slotsNeedingTitles.forEach((slot) => {
+        if (!byType[slot.type]) byType[slot.type] = [];
+        byType[slot.type].push(slot);
+      });
+
+      const updates: Record<string, string> = {};
+
+      await Promise.all(
+        Object.entries(byType).map(async ([type, typeSlots]) => {
+          try {
+            const res = await fetchApiResponse<{ items: any[] }>(
+              `${process.env.NEXT_PUBLIC_API_URL}/api/v1/internal-dashboard/overview/available/${type}?limit=50`,
+              {
+                headers: {
+                  "Access-Token": session?.accessToken || "",
+                  "Refresh-Token": session?.refreshToken || "",
+                },
+              }
+            );
+            const items = res.data?.items || [];
+
+            typeSlots.forEach((slot) => {
+              const found = items.find((it) => it.id === slot.id);
+              if (found) updates[slot.id] = getItemTitle(found);
+            });
+          } catch (err) {
+            console.error(`Failed to hydrate titles for "${type}":`, err);
+          }
+        })
+      );
+
+      if (cancelled) return;
+      if (Object.keys(updates).length === 0) return;
+
+      setSelectedItemsCache((prev) => ({ ...prev, ...updates }));
+      setSlots((prev) =>
+        prev.map((s) =>
+          s.id && updates[s.id] ? { ...s, title: updates[s.id] } : s
+        )
+      );
+    }
+
+    hydrateTitles();
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoadingLayout, existingLayoutId]);
+
+  /* ─────────────────────────── 4. Edit Slot ─────────────────────────── */
   const handleEditSlotClick = (slot: LayoutSlot) => {
     setEditingSlotName(slot.slot_name);
     setSelectedSlot(slot.slot_name);
     setSelectedType(slot.type);
-    setSelectedItemId(slot.id); // Will be auto-selected when dropdownOptions load
+    setSelectedItemId(slot.id);
+    // Seed cache with whatever we already know so the dropdown shows the right item
+    if (slot.id && slot.title) {
+      setSelectedItemsCache((prev) => ({ ...prev, [slot.id]: slot.title }));
+    }
   };
 
-  // 4. Add or Update Slot
+  /* ─────────────────────────── 5. Add or Update Slot ─────────────────────────── */
   const handleAddOrUpdateSlot = () => {
     if (!selectedSlot || !selectedType || !selectedItemId) {
       return toast.error("Please select all fields");
     }
 
-    if (!editingSlotName) {
+    const isEditing = !!editingSlotName;
+
+    if (!isEditing) {
       const existingSlot = slots.find((s) => s.slot_name === selectedSlot);
-      if (existingSlot && existingSlot.id) return toast.error("Slot already filled. Edit it instead.");
+      if (existingSlot && existingSlot.id) {
+        return toast.error("Slot already filled. Edit it instead.");
+      }
     }
 
-    const selectedItem = dropdownOptions.find((item) => item.id === selectedItemId);
-    const title = selectedItem ? (selectedItem.title || selectedItem.name) : selectedItemId;
+    const duplicate = slots.find(
+      (s) => s.slot_name !== selectedSlot && s.id === selectedItemId
+    );
+    if (duplicate) {
+      return toast.error(
+        `Already placed in "${duplicate.slot_name.replace("_", " ")}"`
+      );
+    }
+
+    const selectedItem = dropdownOptions.find((i) => i.id === selectedItemId);
+    const title = getItemTitle(selectedItem);
 
     setSelectedItemsCache((prev) => ({ ...prev, [selectedItemId]: title }));
     setSlots((prev) =>
       prev.map((s) =>
-        s.slot_name === selectedSlot ? { ...s, type: selectedType, id: selectedItemId } : s
+        s.slot_name === selectedSlot
+          ? { ...s, type: selectedType, id: selectedItemId, title }
+          : s
       )
     );
 
-    // Reset Form
     setSelectedType("");
     setSelectedItemId("");
     setSelectedSlot("");
     setEditingSlotName(null);
-    toast.success(editingSlotName ? "Slot updated!" : "Slot filled!");
+    toast.success(isEditing ? "Slot updated!" : "Slot filled!");
   };
 
-  // 5. Remove Slot
+  /* ─────────────────────────── 6. Remove Slot ─────────────────────────── */
   const handleRemoveSlot = (slotName: string) => {
     setSlots((prev) =>
-      prev.map((s) => (s.slot_name === slotName ? { ...s, type: "", id: "" } : s))
+      prev.map((s) =>
+        s.slot_name === slotName ? { ...s, type: "", id: "", title: "" } : s
+      )
     );
     if (editingSlotName === slotName) {
       setEditingSlotName(null);
@@ -195,26 +352,28 @@ export const OverviewScreen = ({ isModalOpen, setIsModalOpen }: OverviewScreenPr
     }
   };
 
-  // 6. Save Layout (Create or Update)
+  /* ─────────────────────────── 7. Save Layout ─────────────────────────── */
   const handleSaveLayout = async () => {
     setIsSavingLayout(true);
     try {
       const currentPayload = {
-        badge, subtitle, status,
-        hero_left_type: slots.find(s => s.slot_name === "hero_left")?.type || "",
-        hero_left_id: slots.find(s => s.slot_name === "hero_left")?.id || "",
-        middle_top_type: slots.find(s => s.slot_name === "middle_top")?.type || "",
-        middle_top_id: slots.find(s => s.slot_name === "middle_top")?.id || "",
-        middle_bottom_type: slots.find(s => s.slot_name === "middle_bottom")?.type || "",
-        middle_bottom_id: slots.find(s => s.slot_name === "middle_bottom")?.id || "",
-        radar_1_type: slots.find(s => s.slot_name === "radar_1")?.type || "",
-        radar_1_id: slots.find(s => s.slot_name === "radar_1")?.id || "",
-        radar_2_type: slots.find(s => s.slot_name === "radar_2")?.type || "",
-        radar_2_id: slots.find(s => s.slot_name === "radar_2")?.id || "",
-        radar_3_type: slots.find(s => s.slot_name === "radar_3")?.type || "",
-        radar_3_id: slots.find(s => s.slot_name === "radar_3")?.id || "",
-        editor_note_type: slots.find(s => s.slot_name === "editor_note")?.type || "",
-        editor_note_id: slots.find(s => s.slot_name === "editor_note")?.id || "",
+        badge,
+        subtitle,
+        status,
+        hero_left_type: slots.find((s) => s.slot_name === "hero_left")?.type || "",
+        hero_left_id: slots.find((s) => s.slot_name === "hero_left")?.id || "",
+        middle_top_type: slots.find((s) => s.slot_name === "middle_top")?.type || "",
+        middle_top_id: slots.find((s) => s.slot_name === "middle_top")?.id || "",
+        middle_bottom_type: slots.find((s) => s.slot_name === "middle_bottom")?.type || "",
+        middle_bottom_id: slots.find((s) => s.slot_name === "middle_bottom")?.id || "",
+        radar_1_type: slots.find((s) => s.slot_name === "radar_1")?.type || "",
+        radar_1_id: slots.find((s) => s.slot_name === "radar_1")?.id || "",
+        radar_2_type: slots.find((s) => s.slot_name === "radar_2")?.type || "",
+        radar_2_id: slots.find((s) => s.slot_name === "radar_2")?.id || "",
+        radar_3_type: slots.find((s) => s.slot_name === "radar_3")?.type || "",
+        radar_3_id: slots.find((s) => s.slot_name === "radar_3")?.id || "",
+        editor_note_type: slots.find((s) => s.slot_name === "editor_note")?.type || "",
+        editor_note_id: slots.find((s) => s.slot_name === "editor_note")?.id || "",
       };
 
       let url = `${process.env.NEXT_PUBLIC_API_URL}/api/v1/internal-dashboard/overview`;
@@ -224,8 +383,25 @@ export const OverviewScreen = ({ isModalOpen, setIsModalOpen }: OverviewScreenPr
       if (existingLayoutId && originalLayout) {
         url = `${url}/${existingLayoutId}`;
         method = "PUT";
-        
+
         const changed = getChangedFields(originalLayout, currentPayload);
+
+        // Keep (type, id) pairs atomic — if either changed, send both
+        SLOT_NAMES.forEach((slot) => {
+          const idKey = `${slot}_id` as keyof typeof currentPayload;
+          const typeKey = `${slot}_type` as keyof typeof currentPayload;
+
+          const idChanged = idKey in changed;
+          const typeChanged = typeKey in changed;
+
+          if (idChanged && !typeChanged) {
+            (changed as any)[typeKey] = (currentPayload as any)[typeKey];
+          }
+          if (typeChanged && !idChanged) {
+            (changed as any)[idKey] = (currentPayload as any)[idKey];
+          }
+        });
+
         if (Object.keys(changed).length === 0) {
           toast.info("No changes made.");
           setIsSavingLayout(false);
@@ -236,10 +412,10 @@ export const OverviewScreen = ({ isModalOpen, setIsModalOpen }: OverviewScreenPr
 
       const res = await fetchApiResponse(url, {
         method,
-        headers: { 
-          "Content-Type": "application/json", 
-          "Access-Token": session?.accessToken || "", 
-          "Refresh-Token": session?.refreshToken || "" 
+        headers: {
+          "Content-Type": "application/json",
+          "Access-Token": session?.accessToken || "",
+          "Refresh-Token": session?.refreshToken || "",
         },
         body: JSON.stringify(dataToSend),
       });
@@ -247,17 +423,20 @@ export const OverviewScreen = ({ isModalOpen, setIsModalOpen }: OverviewScreenPr
       if (res.meta?.status === 200 || res.meta?.status === 201) {
         toast.success(existingLayoutId ? "Layout updated!" : "Layout created!");
         setIsModalOpen(false);
+      } else {
+        toast.error(res.meta?.message || "Save failed");
       }
-
     } catch (err: any) {
       toast.error(err.message || "Something went wrong");
     } finally {
       setIsSavingLayout(false);
     }
   };
-  // 8. Toggle Status
+
+  /* ─────────────────────────── 8. Toggle Status ─────────────────────────── */
   const handleToggleStatus = async () => {
     if (!existingLayoutId) return;
+    const previousStatus = status;
     const newStatus = status === "published" ? "draft" : "published";
     setStatus(newStatus);
     try {
@@ -265,73 +444,101 @@ export const OverviewScreen = ({ isModalOpen, setIsModalOpen }: OverviewScreenPr
         `${process.env.NEXT_PUBLIC_API_URL}/api/v1/internal-dashboard/overview/${existingLayoutId}/status`,
         {
           method: "PATCH",
-          headers: { "Content-Type": "application/json", 
-          "Access-Token": session?.accessToken || "",
-          "Refresh-Token": session?.refreshToken || "", },
+          headers: {
+            "Content-Type": "application/json",
+            "Access-Token": session?.accessToken || "",
+            "Refresh-Token": session?.refreshToken || "",
+          },
           body: JSON.stringify({ status: newStatus }),
         }
       );
-      if (res.meta?.status !== 200) setStatus(status);
-    } catch (err) {
-      setStatus(status);
+      if (res.meta?.status !== 200) setStatus(previousStatus);
+    } catch {
+      setStatus(previousStatus);
     }
   };
 
-  if (isLoadingLayout) return <div className="p-20 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
+  if (isLoadingLayout) {
+    return (
+      <div className="p-20 flex justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     <div className="w-full flex flex-col p-6 space-y-6">
       <section className="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
+        {/* Header */}
         <div className="flex justify-between items-center border-b pb-4 mb-4">
           <div>
-            <h2 className="font-serif text-2xl text-primary">Homepage Overview Layout</h2>
-            <span className="text-xs text-gray-500">Status: <strong className="uppercase">{status}</strong></span>
+            <h2 className="font-serif text-2xl text-primary">
+              Homepage Overview Layout
+            </h2>
+            <span className="text-xs text-gray-500">
+              Status: <strong className="uppercase">{status}</strong>
+            </span>
           </div>
-          <div className="flex gap-2">
-            {existingLayoutId && (
-              <>
-                <button onClick={handleToggleStatus} className={`px-3 py-2 text-sm rounded flex items-center gap-1 ${status === "published" ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-700"}`}>
-                  {status === "published" ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  {status === "published" ? "Unpublish" : "Publish"}
-                </button>
-              
-              </>
-            )}
-          </div>
+          {existingLayoutId && (
+            <button
+              onClick={handleToggleStatus}
+              className={`px-3 py-2 text-sm rounded flex items-center gap-1 ${
+                status === "published"
+                  ? "bg-green-100 text-green-700"
+                  : "bg-gray-100 text-gray-700"
+              }`}
+            >
+              {status === "published" ? (
+                <EyeOff className="w-4 h-4" />
+              ) : (
+                <Eye className="w-4 h-4" />
+              )}
+              {status === "published" ? "Unpublish" : "Publish"}
+            </button>
+          )}
         </div>
 
+        {/* Badge + Subtitle */}
         <div className="grid grid-cols-2 gap-4 mb-6">
           <div>
             <label className="block text-xs font-semibold mb-1">Badge</label>
-            <input value={badge} onChange={(e) => setBadge(e.target.value)} className="w-full border p-2 rounded" />
+            <input
+              value={badge}
+              onChange={(e) => setBadge(e.target.value)}
+              className="w-full border p-2 rounded"
+            />
           </div>
           <div>
             <label className="block text-xs font-semibold mb-1">Subtitle</label>
-            <input value={subtitle} onChange={(e) => setSubtitle(e.target.value)} className="w-full border p-2 rounded" />
+            <input
+              value={subtitle}
+              onChange={(e) => setSubtitle(e.target.value)}
+              className="w-full border p-2 rounded"
+            />
           </div>
         </div>
 
-        {/* Add / Edit Content Section */}
+        {/* Add / Edit Content */}
         <div className="bg-gray-50 border p-4 rounded mb-6">
           <div className="flex justify-between items-center mb-3">
             <h3 className="text-sm font-bold uppercase text-[#3B6BB0]">
               {editingSlotName ? "Update Slot Content" : "Add Content to Slot"}
             </h3>
             {editingSlotName && (
-              <button 
+              <button
                 onClick={() => {
                   setEditingSlotName(null);
                   setSelectedSlot("");
                   setSelectedType("");
                   setSelectedItemId("");
-                }} 
+                }}
                 className="text-xs text-red-500 underline"
               >
                 Cancel Edit
               </button>
             )}
           </div>
-          
+
           <div className="flex flex-col md:flex-row gap-4">
             <select
               value={selectedSlot}
@@ -359,7 +566,9 @@ export const OverviewScreen = ({ isModalOpen, setIsModalOpen }: OverviewScreenPr
             >
               <option value="">-- Choose Category --</option>
               {ALLOWED_TYPES.map((t) => (
-                <option key={t.value} value={t.value}>{t.label}</option>
+                <option key={t.value} value={t.value}>
+                  {t.label}
+                </option>
               ))}
             </select>
 
@@ -374,7 +583,7 @@ export const OverviewScreen = ({ isModalOpen, setIsModalOpen }: OverviewScreenPr
               </option>
               {dropdownOptions.map((art) => (
                 <option key={art.id} value={art.id}>
-                  {art.title || art.name || "Untitled"}
+                  {getItemTitle(art)}
                 </option>
               ))}
             </select>
@@ -383,50 +592,120 @@ export const OverviewScreen = ({ isModalOpen, setIsModalOpen }: OverviewScreenPr
           <button
             onClick={handleAddOrUpdateSlot}
             disabled={isOptionsLoading}
-            className={`mt-3 flex items-center gap-2 text-white px-4 py-2 text-sm rounded disabled:opacity-50 ${editingSlotName ? 'bg-blue-600 hover:bg-blue-700' : 'bg-black'}`}
+            className={`mt-3 flex items-center gap-2 text-white px-4 py-2 text-sm rounded disabled:opacity-50 ${
+              editingSlotName
+                ? "bg-blue-600 hover:bg-blue-700"
+                : "bg-black"
+            }`}
           >
-            {editingSlotName ? <Edit className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+            {editingSlotName ? (
+              <Edit className="w-4 h-4" />
+            ) : (
+              <Plus className="w-4 h-4" />
+            )}
             {editingSlotName ? "Update Slot" : "Add to Slot"}
           </button>
         </div>
 
-        {/* Current Layout with Edit/Delete Options */}
+        {/* Current Layout */}
         <div className="space-y-4">
-          <h3 className="text-sm font-bold uppercase text-[#3B6BB0]">Current Layout</h3>
+          <h3 className="text-sm font-bold uppercase text-[#3B6BB0]">
+            Current Layout
+          </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {slots.map((slot) => (
-              <div key={slot.slot_name} className={`p-4 border rounded flex justify-between items-center ${slot.id ? 'bg-white' : 'bg-gray-50 border-dashed'}`}>
-                <div>
-                  <span className="text-[10px] font-bold text-gray-500 uppercase block">{slot.slot_name.replace('_', ' ')}</span>
-                  <span className="font-medium">{slot.id ? (selectedItemsCache[slot.id] || slot.id) : "Empty Slot"}</span>
-                </div>
-                {slot.id && (
-                  <div className="flex items-center gap-2">
-                    <button onClick={() => handleEditSlotClick(slot)} className="text-blue-500 hover:text-blue-700 p-1" title="Edit Slot">
-                      <Edit className="w-4 h-4" />
-                    </button>
-                    <button onClick={() => handleRemoveSlot(slot.slot_name)} className="text-red-500 hover:text-red-700 p-1" title="Remove Slot">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+            {slots.map((slot) => {
+              const cachedTitle = selectedItemsCache[slot.id];
+              const displayTitle = cachedTitle || slot.title;
+              const isHydrating = !!slot.id && !displayTitle;
+
+              return (
+                <div
+                  key={slot.slot_name}
+                  className={`p-4 border rounded flex justify-between items-center ${
+                    slot.id ? "bg-white" : "bg-gray-50 border-dashed"
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <span className="text-[10px] font-bold text-gray-500 uppercase block">
+                      {slot.slot_name.replace("_", " ")}
+                    </span>
+
+                    {slot.id ? (
+                      <span
+                        className="font-medium block truncate"
+                        title={displayTitle || slot.id}
+                      >
+                        {displayTitle || (
+                          <span className="inline-flex items-center gap-1 text-gray-400 italic">
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            Loading title...
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      <span className="font-medium text-gray-400 block">
+                        Empty Slot
+                      </span>
+                    )}
+
+                    {slot.id && slot.type && (
+                      <span className="text-[10px] uppercase tracking-wider text-gray-400 mt-0.5 block">
+                        {ALLOWED_TYPES.find((t) => t.value === slot.type)?.label ||
+                          slot.type}
+                      </span>
+                    )}
                   </div>
-                )}
-              </div>
-            ))}
+
+                  {slot.id && (
+                    <div className="flex items-center gap-2 shrink-0 ml-2">
+                      <button
+                        onClick={() => handleEditSlotClick(slot)}
+                        className="text-blue-500 hover:text-blue-700 p-1"
+                        title="Edit Slot"
+                      >
+                        <Edit className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => handleRemoveSlot(slot.slot_name)}
+                        className="text-red-500 hover:text-red-700 p-1"
+                        title="Remove Slot"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
 
+        {/* Status */}
         <div className="mt-6 border-t pt-4">
           <label className="block text-xs font-semibold mb-1">Status</label>
-          <select value={status} onChange={(e) => setStatus(e.target.value)} className="w-full md:w-1/3 border p-2 rounded">
+          <select
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+            className="w-full md:w-1/3 border p-2 rounded"
+          >
             <option value="draft">Draft (Hidden)</option>
             <option value="published">Published (Live)</option>
           </select>
         </div>
       </section>
 
+      {/* Save */}
       <div className="flex justify-end gap-3">
-        <button onClick={handleSaveLayout} disabled={isSavingLayout} className="flex items-center gap-2 px-6 py-3 bg-primary-container text-white rounded font-semibold">
-          {isSavingLayout ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} 
+        <button
+          onClick={handleSaveLayout}
+          disabled={isSavingLayout}
+          className="flex items-center gap-2 px-6 py-3 bg-primary-container text-white rounded font-semibold disabled:opacity-60"
+        >
+          {isSavingLayout ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <Save className="w-4 h-4" />
+          )}
           {existingLayoutId ? "Update Layout" : "Create Layout"}
         </button>
       </div>

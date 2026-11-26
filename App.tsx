@@ -875,6 +875,7 @@ export default function App() {
             <HomeDecorManager
               isModalOpen={isDecorModalOpen}
               setIsModalOpen={setIsDecorModalOpen}
+              searchQuery={searchQuery}  
             />
           )}
 
